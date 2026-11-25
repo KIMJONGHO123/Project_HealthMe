@@ -110,7 +110,8 @@ public class TranscationService {
     }
 
     private void restoreOrderStock(ApprovalOrder order) {
-        for (ApprovalOrderItem item : order.getApprovalOrderItems()) {
+        // 결제 확정과 같은 순서(상품 ID 오름차순)로 잠가 데드락을 막는다.
+        for (ApprovalOrderItem item : ApprovalService.sortedByProductId(order.getApprovalOrderItems())) {
             ProductStore product = productStoreRepository.findByProductIdForUpdate(item.getProductId())
                     .orElseThrow(() -> new IllegalStateException("상품을 찾을 수 없습니다: " + item.getProductId()));
             product.setAmount(product.getAmount() + item.getQuantity());

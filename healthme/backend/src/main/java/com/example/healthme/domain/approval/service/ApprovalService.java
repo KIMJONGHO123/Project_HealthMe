@@ -29,6 +29,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -382,7 +383,8 @@ public class ApprovalService {
 
     private List<ProductStore> lockAndValidateStock(List<ApprovalOrderItem> orderItems) {
         List<ProductStore> lockedProducts = new ArrayList<>();
-        for (ApprovalOrderItem item : orderItems) {
+        // 주문마다 담긴 상품 순서가 달라도 항상 상품 ID 오름차순으로 잠가 트랜잭션 간 순환 대기(데드락)를 막는다.
+        for (ApprovalOrderItem item : sortedByProductId(orderItems)) {
             ProductStore product = productStoreRepository.findByProductIdForUpdate(item.getProductId())
                     .orElseThrow(() -> new PaymentValidationException("상품을 찾을 수 없습니다: " + item.getProductId()));
             if (product.getAmount() < item.getQuantity()) {
@@ -391,6 +393,13 @@ public class ApprovalService {
             lockedProducts.add(product);
         }
         return lockedProducts;
+    }
+
+    /** 상품 행 락 획득 순서를 통일하기 위한 정렬. 관리자 재고 복구도 같은 순서를 사용한다. */
+    public static List<ApprovalOrderItem> sortedByProductId(List<ApprovalOrderItem> orderItems) {
+        return orderItems.stream()
+                .sorted(Comparator.comparing(ApprovalOrderItem::getProductId))
+                .toList();
     }
 
     private ProductStore findLockedProduct(List<ProductStore> lockedProducts, Long productId) {
